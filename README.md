@@ -1,53 +1,59 @@
 # BookStore
 
-Interview-ready **.NET 10** online bookstore: JWT roles, catalog, cart, checkout with shipping/payment, reviews, and inventory alerts.
+**.NET 10** online bookstore: catalog, cart, checkout with shipping and payment, reviews, order history, and admin inventory alerts.
 
 ## Stack
 
+- Clean Architecture: Domain / Application / Infrastructure / Api / Web
 - ASP.NET Core Web API + EF Core SQLite
-- Clean Architecture (Domain / Application / Infrastructure / Api / Web)
+- JWT auth with Customer / Admin roles + BCrypt
 - Blazor Server UI
-- BCrypt password hashing + JWT with Customer/Admin roles
 
 ## Features
 
 - Register / login (Customer by default)
-- Browse/search books + reviews
-- Cart add/update/remove
+- Browse and search books; post reviews when signed in
+- Cart: add, update quantity, remove
 - Checkout with shipping address + simulated card payment
-- Demo receipt HTML files under API `App_Data/receipts`
-- Owner-scoped order history (shipping, payment last4, receipt flag)
-- Admin catalog management + low-stock inventory alerts (threshold ≤ 5)
-- Seeded admin + sample books
+- Demo receipt HTML files under API `App_Data/receipts` (no SMTP)
+- Owner-scoped order history (shipping, card last4, receipt flag)
+- Admin catalog management
+- Low-stock inventory alerts (threshold ≤ 5) with acknowledge
 
-## Run
+## Run locally
 
-Terminal 1:
+### 1) API
+
 ```bash
 cd src/BookStore.Api
 dotnet run --launch-profile http
 ```
+
 - API: http://localhost:5300
 - Swagger: http://localhost:5300/swagger
 
-Terminal 2:
+### 2) Web UI
+
 ```bash
 cd src/BookStore.Web
 dotnet run --launch-profile http
 ```
+
 - UI: http://localhost:5301
 
 > After schema changes, delete `src/BookStore.Api/bookstore.db` so SQLite recreates and reseeds.
 
 ## Seeded admin
 
-- Email: `admin@bookstore.local`
-- Password: `Admin123!`
+| | |
+|---|---|
+| Email | `admin@bookstore.local` |
+| Password | `Admin123!` |
 
 ## Demo payment
 
-- Success: any valid-looking card (e.g. `4242 4242 4242 4242`), future expiry, CVC `123`
-- Decline: card number ending in `0000`
+- **Success:** any valid-looking card (e.g. `4242 4242 4242 4242`), future expiry, CVC `123`
+- **Decline:** card number ending in `0000`
 
 ## Tests
 
@@ -55,9 +61,9 @@ dotnet run --launch-profile http
 dotnet test
 ```
 
-## Demo script
+## Security
 
-1. Browse catalog → register → add to cart → **Checkout** (shipping + card) → Orders (receipt sent).
-2. Open a book → post a review while signed in.
-3. Sign in as admin → lower stock to ≤ 5 (or checkout until low) → **Alerts** → acknowledge.
-4. Explain JWT roles, owner-scoped orders, and simulated payment/receipt design.
+- Passwords hashed with BCrypt
+- JWT roles gate customer vs admin endpoints
+- Orders and cart are owner-scoped
+- Payment is simulated for local demos (no real card processor)
