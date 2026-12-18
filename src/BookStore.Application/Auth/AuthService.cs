@@ -19,8 +19,8 @@ public sealed class AuthService : IAuthService
     {
         var email = request.Email.Trim().ToLowerInvariant();
         if (await _users.EmailExistsAsync(email, ct)) throw new ConflictException("An account with this email already exists.");
-        if (!request.Password.Any(char.IsLetter) || !request.Password.Any(char.IsDigit))
-            throw new ValidationAppException("Password must contain at least one letter and one number.");
+        if (string.IsNullOrEmpty(request.Password) || request.Password.Length < 8 || !request.Password.Any(char.IsLetter) || !request.Password.Any(char.IsDigit))
+            throw new ValidationAppException("Password must be at least 8 characters and contain a letter and a number.");
         var user = new User
         {
             Id = Guid.NewGuid(), Email = email, DisplayName = request.DisplayName.Trim(),

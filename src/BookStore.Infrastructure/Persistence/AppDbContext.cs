@@ -19,7 +19,7 @@ public sealed class AppDbContext : DbContext
         modelBuilder.Entity<Book>(e => {
             e.HasKey(x => x.Id); e.Property(x => x.Title).HasMaxLength(200).IsRequired();
             e.Property(x => x.Author).HasMaxLength(150).IsRequired(); e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
-            e.Property(x => x.Isbn).HasMaxLength(32).IsRequired(); e.HasIndex(x => x.Isbn).IsUnique();
+            e.Property(x => x.Isbn).HasMaxLength(32).IsRequired(); e.HasIndex(x => x.Isbn).IsUnique(); e.HasIndex(x => x.Title); e.HasIndex(x => x.Author);
             e.Property(x => x.Price).HasPrecision(18, 2);
         });
         modelBuilder.Entity<CartItem>(e => {
@@ -29,13 +29,13 @@ public sealed class AppDbContext : DbContext
         });
         modelBuilder.Entity<Order>(e => {
             e.HasKey(x => x.Id); e.Property(x => x.TotalAmount).HasPrecision(18, 2);
-            e.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(32).IsRequired(); e.HasIndex(x => x.UserId); e.HasIndex(x => x.Status);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Items).WithOne(x => x.Order).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<OrderItem>(e => {
             e.HasKey(x => x.Id); e.Property(x => x.Title).HasMaxLength(200).IsRequired();
-            e.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            e.Property(x => x.UnitPrice).HasPrecision(18, 2); e.HasIndex(x => x.OrderId); e.HasIndex(x => x.BookId);
         });
     }
 }

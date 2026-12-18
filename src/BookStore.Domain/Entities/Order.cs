@@ -21,6 +21,7 @@ public class OrderItem
 }
 public static class OrderStatuses
 {
+    public const string Pending = "Pending";
     public const string Placed = "Placed";
     public const string Cancelled = "Cancelled";
 }

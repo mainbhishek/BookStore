@@ -19,7 +19,7 @@ public sealed class BookRepository : IBookRepository
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            q = q.Where(x => x.Title.ToLower().Contains(s) || x.Author.ToLower().Contains(s));
+            q = q.Where(x => x.Title.ToLower().Contains(s) || x.Author.ToLower().Contains(s) || x.Isbn.ToLower().Contains(s));
         }
         return await q.OrderBy(x => x.Title).ToListAsync(ct);
     }
@@ -27,7 +27,12 @@ public sealed class BookRepository : IBookRepository
     public Task<bool> IsbnExistsAsync(string isbn, Guid? excludeId = null, CancellationToken ct = default)
         => _db.Books.AnyAsync(x => x.Isbn == isbn && (excludeId == null || x.Id != excludeId), ct);
     public async Task AddAsync(Book book, CancellationToken ct = default) => await _db.Books.AddAsync(book, ct);
-    public void Remove(Book book) => _db.Books.Remove(book);
+    public void Remove(Book book)
+    {
+        var carts = _db.CartItems.Where(x => x.BookId == book.Id).ToList();
+        if (carts.Count > 0) _db.CartItems.RemoveRange(carts);
+        _db.Books.Remove(book);
+    }
     public Task SaveChangesAsync(CancellationToken ct = default) => _db.SaveChangesAsync(ct);
 }
 public sealed class CartRepository : ICartRepository
