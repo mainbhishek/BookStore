@@ -104,7 +104,7 @@
         var auth = await AuthState.GetAuthenticationStateAsync();
         if (auth.User.Identity?.IsAuthenticated != true)
         {
-            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(ReturnPath())}");
             return;
         }
 
@@ -117,11 +117,17 @@
         }
         catch (ApiClientException ex) when (ex.StatusCode == 401)
         {
-            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(ReturnPath())}");
         }
         catch (ApiClientException ex) { _error = ex.Message; }
         catch (HttpRequestException) { _error = "Unable to reach the API."; }
         finally { _busyId = null; }
+    }
+
+    private string ReturnPath()
+    {
+        var path = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        return string.IsNullOrWhiteSpace(path) ? "/catalog" : path;
     }
 
     private static string StockLabel(int stock) => stock <= 0 ? "Out of stock" : stock <= 5 ? $"Only {stock} left" : $"In stock · {stock}";
