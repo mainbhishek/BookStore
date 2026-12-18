@@ -117,6 +117,7 @@
         }
         catch (ApiClientException ex) when (ex.StatusCode == 401)
         {
+            _error = ex.Message;
             Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(ReturnPath())}");
         }
         catch (ApiClientException ex) { _error = ex.Message; }
