@@ -1,12 +1,16 @@
 using BookStore.Application.Common.Interfaces;
 using BookStore.Domain.Entities;
+using BookStore.Infrastructure.Email;
+using BookStore.Infrastructure.Payments;
 using BookStore.Infrastructure.Persistence;
 using BookStore.Infrastructure.Persistence.Repositories;
 using BookStore.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+
 namespace BookStore.Infrastructure;
+
 public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -17,8 +21,12 @@ public static class DependencyInjection
         services.AddScoped<IBookRepository, BookRepository>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IInventoryAlertRepository, InventoryAlertRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IPaymentProcessor, SimulatedPaymentProcessor>();
+        services.AddSingleton<IReceiptEmailSender, FileReceiptEmailSender>();
         return services;
     }
 

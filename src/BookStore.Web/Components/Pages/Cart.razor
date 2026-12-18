@@ -11,7 +11,7 @@
         <div>
             <p class="eyebrow">Checkout</p>
             <h1>Your cart</h1>
-            <p class="muted">Review quantities, then place your order.</p>
+            <p class="muted">Review quantities, then continue to shipping and payment.</p>
         </div>
         <a class="btn btn-ghost" href="/catalog">Continue shopping</a>
     </header>
@@ -58,9 +58,7 @@
 
         <div class="cart-summary">
             <p class="total">Total <strong>$@_cart.Total.ToString("0.00")</strong></p>
-            <button class="btn btn-primary" type="button" disabled="@_busy" @onclick="CheckoutAsync">
-                @(_busy ? "Placing order…" : "Place order")
-            </button>
+            <a class="btn btn-primary" href="/checkout">Proceed to checkout</a>
         </div>
     }
 </section>
@@ -119,20 +117,6 @@
         {
             await Api.RemoveCartItemAsync(id);
             await LoadAsync();
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _busy = false; }
-    }
-
-    private async Task CheckoutAsync()
-    {
-        _busy = true;
-        _error = null;
-        try
-        {
-            var order = await Api.CheckoutAsync();
-            CartBadge.Clear();
-            Nav.NavigateTo($"/orders?placed={order.Id}");
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }

@@ -1,0 +1,96 @@
+@page "/admin/alerts"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject BookStoreApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Inventory alerts · BookStore</PageTitle>
+<section class="shop-shell">
+    <header class="shop-header">
+        <div>
+            <p class="eyebrow">Admin</p>
+            <h1>Inventory alerts</h1>
+            <p class="muted">Open alerts when stock falls to 5 or below.</p>
+        </div>
+        <a class="btn btn-ghost" href="/admin/books">Manage books</a>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+    @if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
+
+    @if (_loading)
+    {
+        <p class="muted">Loading alerts…</p>
+    }
+    else if (_alerts.Count == 0)
+    {
+        <div class="empty">
+            <h2>No open alerts</h2>
+            <p class="muted">Low-stock books will appear here after checkout or stock edits.</p>
+        </div>
+    }
+    else
+    {
+        <div class="books-grid">
+            @foreach (var alert in _alerts)
+            {
+                <article class="order-card">
+                    <h3>@alert.BookTitle</h3>
+                    <div class="book-meta">
+                        <span class="stock-pill low">Stock @alert.Stock</span>
+                        <span class="muted">Threshold @alert.Threshold</span>
+                    </div>
+                    <p class="muted">@alert.CreatedAtUtc.ToLocalTime().ToString("g")</p>
+                    <div class="actions">
+                        <a class="btn btn-ghost" href="@($"/books/{alert.BookId}")">View book</a>
+                        <button class="btn btn-secondary" type="button" @onclick="() => AcknowledgeAsync(alert.Id)">Acknowledge</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private readonly List<InventoryAlertDto> _alerts = [];
+    private bool _loading = true;
+    private string? _error;
+    private string? _info;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true || !auth.User.IsInRole("Admin"))
+        {
+            Nav.NavigateTo("/login?returnUrl=%2Fadmin%2Falerts");
+            return;
+        }
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _alerts.Clear();
+            _alerts.AddRange(await Api.GetOpenAlertsAsync());
+            _error = null;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task AcknowledgeAsync(Guid id)
+    {
+        try
+        {
+            await Api.AcknowledgeAlertAsync(id);
+            _info = "Alert acknowledged.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

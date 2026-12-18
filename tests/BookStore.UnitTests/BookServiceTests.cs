@@ -1,15 +1,20 @@
 using BookStore.Application.Books;
 using BookStore.Application.Common.Exceptions;
 using BookStore.Application.Common.Interfaces;
+using BookStore.Application.Inventory;
 using BookStore.Domain.Entities;
 using FluentAssertions;
 using Moq;
+
 namespace BookStore.UnitTests;
+
 public class BookServiceTests
 {
     private readonly Mock<IBookRepository> _books = new();
+    private readonly Mock<IInventoryAlertService> _alerts = new();
     private readonly BookService _sut;
-    public BookServiceTests() => _sut = new BookService(_books.Object);
+
+    public BookServiceTests() => _sut = new BookService(_books.Object, _alerts.Object);
 
     [Fact]
     public async Task Get_WhenMissing_ThrowsNotFound()

@@ -50,9 +50,26 @@ public sealed class BookStoreApiClient
         await EnsureSuccessAsync(response);
     }
 
-    public Task<OrderDto> CheckoutAsync() => SendAsync<OrderDto>(() => _http.PostAsync("api/orders/checkout", null));
+    public Task<OrderDto> CheckoutAsync(CheckoutFormModel m) =>
+        SendAsync<OrderDto>(() => _http.PostAsJsonAsync("api/orders/checkout", m));
 
-    public async Task<IReadOnlyList<OrderDto>> GetOrdersAsync() => await SendAsync<List<OrderDto>>(() => _http.GetAsync("api/orders"));
+    public async Task<IReadOnlyList<OrderDto>> GetOrdersAsync() =>
+        await SendAsync<List<OrderDto>>(() => _http.GetAsync("api/orders"));
+
+    public async Task<IReadOnlyList<ReviewDto>> GetReviewsAsync(Guid bookId) =>
+        await SendAsync<List<ReviewDto>>(() => _http.GetAsync($"api/books/{bookId}/reviews"));
+
+    public Task<ReviewDto> CreateReviewAsync(Guid bookId, ReviewFormModel m) =>
+        SendAsync<ReviewDto>(() => _http.PostAsJsonAsync($"api/books/{bookId}/reviews", new { m.Rating, m.Comment }));
+
+    public async Task<IReadOnlyList<InventoryAlertDto>> GetOpenAlertsAsync() =>
+        await SendAsync<List<InventoryAlertDto>>(() => _http.GetAsync("api/admin/alerts"));
+
+    public async Task AcknowledgeAlertAsync(Guid id)
+    {
+        var response = await _http.PostAsync($"api/admin/alerts/{id}/acknowledge", null);
+        await EnsureSuccessAsync(response);
+    }
 
     private async Task<T> SendAsync<T>(Func<Task<HttpResponseMessage>> send)
     {

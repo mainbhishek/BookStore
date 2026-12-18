@@ -10,14 +10,14 @@
         <div>
             <p class="eyebrow">Account</p>
             <h1>My orders</h1>
-            <p class="muted">Only your orders are shown — scoped to your signed-in account.</p>
+            <p class="muted">Shipping, payment, and receipt status for your account only.</p>
         </div>
         <a class="btn btn-ghost" href="/catalog">Shop again</a>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(_placed))
     {
-        <div class="info">Order placed successfully. Confirmation: @_placed</div>
+        <div class="info">Payment successful. Confirmation: @_placed. A demo receipt was saved on the API.</div>
     }
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
 
@@ -43,8 +43,26 @@
                     <div class="book-meta">
                         <span class="status-chip">@order.Status</span>
                         <span class="price-tag">$@order.TotalAmount.ToString("0.00")</span>
+                        @if (order.ReceiptSent)
+                        {
+                            <span class="stock-pill">Receipt sent</span>
+                        }
                     </div>
                     <p class="muted">@order.CreatedAtUtc.ToLocalTime().ToString("g")</p>
+                    <p class="muted">
+                        Ship to @order.ShipName · @order.ShipCity, @order.ShipState
+                    </p>
+                    <p class="muted">
+                        Payment @order.PaymentStatus
+                        @if (!string.IsNullOrWhiteSpace(order.CardLast4))
+                        {
+                            <text> · **** @order.CardLast4</text>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(order.PaymentReference))
+                        {
+                            <text> · @order.PaymentReference</text>
+                        }
+                    </p>
                     <ul>
                         @foreach (var item in order.Items)
                         {

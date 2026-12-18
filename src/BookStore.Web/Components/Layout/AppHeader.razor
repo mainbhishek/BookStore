@@ -23,6 +23,7 @@
                 @if (context.User.IsInRole("Admin"))
                 {
                     <NavLink class="nav-link" href="/admin/books">Admin</NavLink>
+                    <NavLink class="nav-link" href="/admin/alerts">Alerts</NavLink>
                 }
                 <span class="user-chip">@context.User.Identity?.Name</span>
                 <button class="btn btn-ghost btn-compact" type="button" @onclick="SignOutAsync">Sign out</button>

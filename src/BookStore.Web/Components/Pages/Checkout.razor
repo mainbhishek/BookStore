@@ -1,0 +1,116 @@
+@page "/checkout"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject BookStoreApiClient Api
+@inject CartBadgeState CartBadge
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Checkout · BookStore</PageTitle>
+<section class="shop-shell">
+    <header class="shop-header">
+        <div>
+            <p class="eyebrow">Secure checkout</p>
+            <h1>Shipping &amp; payment</h1>
+            <p class="muted">Demo payments only — cards ending in 0000 are declined.</p>
+        </div>
+        <a class="btn btn-ghost" href="/cart">Back to cart</a>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+
+    @if (_cart is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (_cart.Items.Count == 0)
+    {
+        <div class="empty">
+            <h2>Your cart is empty</h2>
+            <div class="actions"><a class="btn btn-primary" href="/catalog">Browse catalog</a></div>
+        </div>
+    }
+    else
+    {
+        <div class="checkout-grid">
+            <div class="editor-card">
+                <EditForm Model="_form" OnValidSubmit="PayAsync">
+                    <DataAnnotationsValidator />
+                    <h2>Shipping address</h2>
+                    <div class="field"><label>Full name</label><InputText @bind-Value="_form.ShipName" class="input" /><ValidationMessage For="() => _form.ShipName" /></div>
+                    <div class="field"><label>Address line 1</label><InputText @bind-Value="_form.ShipLine1" class="input" /><ValidationMessage For="() => _form.ShipLine1" /></div>
+                    <div class="field"><label>Address line 2</label><InputText @bind-Value="_form.ShipLine2" class="input" /></div>
+                    <div class="field-row">
+                        <div class="field"><label>City</label><InputText @bind-Value="_form.ShipCity" class="input" /><ValidationMessage For="() => _form.ShipCity" /></div>
+                        <div class="field"><label>State</label><InputText @bind-Value="_form.ShipState" class="input" /><ValidationMessage For="() => _form.ShipState" /></div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field"><label>Postal code</label><InputText @bind-Value="_form.ShipPostalCode" class="input" /><ValidationMessage For="() => _form.ShipPostalCode" /></div>
+                        <div class="field"><label>Country</label><InputText @bind-Value="_form.ShipCountry" class="input" /><ValidationMessage For="() => _form.ShipCountry" /></div>
+                    </div>
+
+                    <h2>Payment</h2>
+                    <div class="field"><label>Card number</label><InputText @bind-Value="_form.CardNumber" class="input" placeholder="4242 4242 4242 4242" autocomplete="cc-number" /><ValidationMessage For="() => _form.CardNumber" /></div>
+                    <div class="field-row">
+                        <div class="field"><label>Exp month</label><InputText @bind-Value="_form.ExpiryMonth" class="input" placeholder="12" /><ValidationMessage For="() => _form.ExpiryMonth" /></div>
+                        <div class="field"><label>Exp year</label><InputText @bind-Value="_form.ExpiryYear" class="input" placeholder="2030" /><ValidationMessage For="() => _form.ExpiryYear" /></div>
+                        <div class="field"><label>CVC</label><InputText @bind-Value="_form.Cvc" class="input" placeholder="123" autocomplete="cc-csc" /><ValidationMessage For="() => _form.Cvc" /></div>
+                    </div>
+                    <button class="btn btn-primary" type="submit" disabled="@_busy">
+                        @(_busy ? "Processing…" : $"Pay ${_cart.Total.ToString("0.00")}")
+                    </button>
+                </EditForm>
+            </div>
+
+            <aside class="editor-card">
+                <h2>Order summary</h2>
+                <ul class="checkout-summary">
+                    @foreach (var item in _cart.Items)
+                    {
+                        <li>@item.Title × @item.Quantity · $@item.LineTotal.ToString("0.00")</li>
+                    }
+                </ul>
+                <p class="total">Total <strong>$@_cart.Total.ToString("0.00")</strong></p>
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    private readonly CheckoutFormModel _form = new();
+    private CartDto? _cart;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            Nav.NavigateTo("/login?returnUrl=%2Fcheckout");
+            return;
+        }
+        _form.ShipName = auth.User.Identity?.Name ?? string.Empty;
+        try
+        {
+            _cart = await Api.GetCartAsync();
+            CartBadge.SetCount(_cart.Items.Sum(x => x.Quantity));
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        StateHasChanged();
+    }
+
+    private async Task PayAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var order = await Api.CheckoutAsync(_form);
+            CartBadge.Clear();
+            Nav.NavigateTo($"/orders?placed={order.Id}");
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

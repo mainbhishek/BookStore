@@ -33,20 +33,79 @@
             </div>
             @if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
         </div>
+
+        <div class="editor-card">
+            <h2>Reviews</h2>
+            @if (_reviews.Count == 0)
+            {
+                <p class="muted">No reviews yet. Be the first.</p>
+            }
+            else
+            {
+                <div class="reviews-list">
+                    @foreach (var review in _reviews)
+                    {
+                        <article class="review-item">
+                            <strong>@review.AuthorName</strong>
+                            <span class="stock-pill">@review.Rating / 5</span>
+                            <p>@review.Comment</p>
+                            <p class="muted">@review.CreatedAtUtc.ToLocalTime().ToString("g")</p>
+                        </article>
+                    }
+                </div>
+            }
+
+            <AuthorizeView>
+                <Authorized>
+                    <h3>Write a review</h3>
+                    <EditForm Model="_reviewForm" OnValidSubmit="SubmitReviewAsync" Context="reviewFormContext">
+                        <DataAnnotationsValidator />
+                        <div class="field">
+                            <label>Rating</label>
+                            <InputNumber @bind-Value="_reviewForm.Rating" class="input" min="1" max="5" />
+                            <ValidationMessage For="() => _reviewForm.Rating" />
+                        </div>
+                        <div class="field">
+                            <label>Comment</label>
+                            <InputTextArea @bind-Value="_reviewForm.Comment" class="textarea" />
+                            <ValidationMessage For="() => _reviewForm.Comment" />
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_reviewError)) { <div class="alert">@_reviewError</div> }
+                        @if (!string.IsNullOrWhiteSpace(_reviewInfo)) { <div class="info">@_reviewInfo</div> }
+                        <button class="btn btn-secondary" type="submit" disabled="@_reviewBusy">
+                            @(_reviewBusy ? "Posting…" : "Post review")
+                        </button>
+                    </EditForm>
+                </Authorized>
+                <NotAuthorized>
+                    <p class="muted"><a href="@($"/login?returnUrl={Uri.EscapeDataString(ReturnPath())}")">Sign in</a> to leave a review.</p>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
     }
 </section>
 
 @code {
     [Parameter] public Guid Id { get; set; }
     private BookDto? _book;
+    private readonly List<ReviewDto> _reviews = [];
+    private readonly ReviewFormModel _reviewForm = new();
     private string? _error;
     private string? _info;
+    private string? _reviewError;
+    private string? _reviewInfo;
     private bool _busy;
+    private bool _reviewBusy;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        try { _book = await Api.GetBookAsync(Id); }
+        try
+        {
+            _book = await Api.GetBookAsync(Id);
+            _reviews.Clear();
+            _reviews.AddRange(await Api.GetReviewsAsync(Id));
+        }
         catch (Exception ex) { _error = ex.Message; }
         StateHasChanged();
     }
@@ -77,6 +136,23 @@
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
+    }
+
+    private async Task SubmitReviewAsync()
+    {
+        _reviewBusy = true;
+        _reviewError = null;
+        _reviewInfo = null;
+        try
+        {
+            var created = await Api.CreateReviewAsync(Id, _reviewForm);
+            _reviews.Insert(0, created);
+            _reviewForm.Comment = string.Empty;
+            _reviewForm.Rating = 5;
+            _reviewInfo = "Review posted.";
+        }
+        catch (Exception ex) { _reviewError = ex.Message; }
+        finally { _reviewBusy = false; }
     }
 
     private string ReturnPath()
