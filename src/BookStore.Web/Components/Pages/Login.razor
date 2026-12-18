@@ -5,27 +5,62 @@
 @inject NavigationManager Nav
 
 <PageTitle>Sign in · BookStore</PageTitle>
-<section class="auth-shell"><div class="auth-card">
-<p class="eyebrow">BookStore</p><h1>Sign in</h1>
-<p class="muted">Customers shop. Admins manage the catalog.</p>
-<EditForm Model="_model" OnValidSubmit="HandleAsync"><DataAnnotationsValidator />
-<div class="field"><label>Email</label><InputText @bind-Value="_model.Email" class="input" /><ValidationMessage For="() => _model.Email" /></div>
-<div class="field"><label>Password</label><InputText @bind-Value="_model.Password" type="password" class="input" /><ValidationMessage For="() => _model.Password" /></div>
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
-<button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Signing in..." : "Sign in")</button>
-</EditForm>
-<p class="footer-link">New here? <a href="/register">Create an account</a></p>
-</div></section>
+<section class="auth-shell">
+    <div class="auth-card">
+        <p class="eyebrow">BookStore</p>
+        <h1>Sign in</h1>
+        <p class="muted">Customers shop. Admins manage the catalog.</p>
+        <EditForm Model="_model" OnValidSubmit="HandleAsync">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label>Email</label>
+                <InputText @bind-Value="_model.Email" class="input" autocomplete="username" />
+                <ValidationMessage For="() => _model.Email" />
+            </div>
+            <div class="field">
+                <label>Password</label>
+                <InputText @bind-Value="_model.Password" type="password" class="input" autocomplete="current-password" />
+                <ValidationMessage For="() => _model.Password" />
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+            <button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
+        </EditForm>
+        <p class="footer-link">New here? <a href="/register">Create an account</a></p>
+    </div>
+</section>
+
 @code {
     private readonly LoginFormModel _model = new();
-    private string? _error; private bool _busy;
+    private string? _error;
+    private bool _busy;
+    private string _returnUrl = "/catalog";
+
+    protected override void OnInitialized()
+    {
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("returnUrl", out var value))
+        {
+            var candidate = value.ToString();
+            if (!string.IsNullOrWhiteSpace(candidate) && candidate.StartsWith('/') && !candidate.StartsWith("//"))
+                _returnUrl = candidate;
+        }
+    }
+
     private async Task HandleAsync()
     {
-        _busy = true; _error = null;
-        try {
+        _busy = true;
+        _error = null;
+        try
+        {
             var result = await Api.LoginAsync(_model);
-            await AuthState.SignInAsync(result.AccessToken, new UserProfile { UserId = result.UserId, Email = result.Email, DisplayName = result.DisplayName, Role = result.Role });
-            Nav.NavigateTo("/catalog");
+            await AuthState.SignInAsync(result.AccessToken, new UserProfile
+            {
+                UserId = result.UserId,
+                Email = result.Email,
+                DisplayName = result.DisplayName,
+                Role = result.Role
+            });
+            Nav.NavigateTo(_returnUrl);
         }
         catch (ApiClientException ex) { _error = ex.Message; }
         catch (HttpRequestException) { _error = "Unable to reach the API. Start BookStore.Api on http://localhost:5300."; }

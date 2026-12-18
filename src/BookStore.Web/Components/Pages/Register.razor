@@ -5,27 +5,55 @@
 @inject NavigationManager Nav
 
 <PageTitle>Register · BookStore</PageTitle>
-<section class="auth-shell"><div class="auth-card">
-<p class="eyebrow">BookStore</p><h1>Create account</h1>
-<p class="muted">New shoppers register as Customer. Seeded admin is separate.</p>
-<EditForm Model="_model" OnValidSubmit="HandleAsync"><DataAnnotationsValidator />
-<div class="field"><label>Display name</label><InputText @bind-Value="_model.DisplayName" class="input" /><ValidationMessage For="() => _model.DisplayName" /></div>
-<div class="field"><label>Email</label><InputText @bind-Value="_model.Email" class="input" /><ValidationMessage For="() => _model.Email" /></div>
-<div class="field"><label>Password</label><InputText @bind-Value="_model.Password" type="password" class="input" /><ValidationMessage For="() => _model.Password" /><small class="hint">Min 8 chars, letter + number.</small></div>
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
-<button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Creating..." : "Create account")</button>
-</EditForm>
-<p class="footer-link">Already registered? <a href="/login">Sign in</a></p>
-</div></section>
+<section class="auth-shell">
+    <div class="auth-card">
+        <p class="eyebrow">BookStore</p>
+        <h1>Create account</h1>
+        <p class="muted">New shoppers register as Customer. You’ll be signed in right away.</p>
+        <EditForm Model="_model" OnValidSubmit="HandleAsync">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label>Display name</label>
+                <InputText @bind-Value="_model.DisplayName" class="input" autocomplete="name" />
+                <ValidationMessage For="() => _model.DisplayName" />
+            </div>
+            <div class="field">
+                <label>Email</label>
+                <InputText @bind-Value="_model.Email" class="input" autocomplete="username" />
+                <ValidationMessage For="() => _model.Email" />
+            </div>
+            <div class="field">
+                <label>Password</label>
+                <InputText @bind-Value="_model.Password" type="password" class="input" autocomplete="new-password" />
+                <ValidationMessage For="() => _model.Password" />
+                <small class="hint">Min 8 characters, include a letter and a number.</small>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+            <button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Creating…" : "Create account")</button>
+        </EditForm>
+        <p class="footer-link">Already registered? <a href="/login">Sign in</a></p>
+    </div>
+</section>
+
 @code {
     private readonly RegisterFormModel _model = new();
-    private string? _error; private bool _busy;
+    private string? _error;
+    private bool _busy;
+
     private async Task HandleAsync()
     {
-        _busy = true; _error = null;
-        try {
+        _busy = true;
+        _error = null;
+        try
+        {
             var result = await Api.RegisterAsync(_model);
-            await AuthState.SignInAsync(result.AccessToken, new UserProfile { UserId = result.UserId, Email = result.Email, DisplayName = result.DisplayName, Role = result.Role });
+            await AuthState.SignInAsync(result.AccessToken, new UserProfile
+            {
+                UserId = result.UserId,
+                Email = result.Email,
+                DisplayName = result.DisplayName,
+                Role = result.Role
+            });
             Nav.NavigateTo("/catalog");
         }
         catch (ApiClientException ex) { _error = ex.Message; }

@@ -1,57 +1,139 @@
 @page "/cart"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject BookStoreApiClient Api
+@inject CartBadgeState CartBadge
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 
 <PageTitle>Cart · BookStore</PageTitle>
-<section class="notes-shell">
-<header class="notes-header"><div><p class="eyebrow">Checkout path</p><h1>Your cart</h1></div>
-<button class="btn btn-primary" type="button" disabled="@(_cart?.Items.Count is not > 0 || _busy)" @onclick="CheckoutAsync">Place order</button></header>
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
-@if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
-@if (_cart is null) { <p class="muted">Loading...</p> }
-else if (_cart.Items.Count == 0) { <div class="empty"><h2>Cart is empty</h2><p><a href="/catalog">Browse catalog</a></p></div> }
-else {
-<div class="notes-grid">
-@foreach (var item in _cart.Items) {
-<article class="note-card">
-<h3>@item.Title</h3>
-<p class="muted">@item.Author</p>
-<p>$@item.UnitPrice.ToString("0.00") × @item.Quantity = $@item.LineTotal.ToString("0.00")</p>
-<div class="actions">
-<button class="btn btn-ghost" type="button" @onclick="() => ChangeQtyAsync(item, item.Quantity - 1)">-</button>
-<button class="btn btn-ghost" type="button" @onclick="() => ChangeQtyAsync(item, item.Quantity + 1)">+</button>
-<button class="btn btn-danger" type="button" @onclick="() => RemoveAsync(item.Id)">Remove</button>
-</div>
-</article>
-}
-</div>
-<p class="total">Total: <strong>$@_cart.Total.ToString("0.00")</strong></p>
-}
+<section class="shop-shell">
+    <header class="shop-header">
+        <div>
+            <p class="eyebrow">Checkout</p>
+            <h1>Your cart</h1>
+            <p class="muted">Review quantities, then place your order.</p>
+        </div>
+        <a class="btn btn-ghost" href="/catalog">Continue shopping</a>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+
+    @if (_cart is null)
+    {
+        <p class="muted">Loading cart…</p>
+    }
+    else if (_cart.Items.Count == 0)
+    {
+        <div class="empty">
+            <h2>Your cart is empty</h2>
+            <p class="muted">Browse the catalog and add a few titles.</p>
+            <div class="actions"><a class="btn btn-primary" href="/catalog">Browse catalog</a></div>
+        </div>
+    }
+    else
+    {
+        <div class="cart-list">
+            @foreach (var item in _cart.Items)
+            {
+                <article class="cart-row">
+                    <div>
+                        <h3>@item.Title</h3>
+                        <p class="muted">@item.Author · $@item.UnitPrice.ToString("0.00") each</p>
+                        <p class="price-tag">$@item.LineTotal.ToString("0.00")</p>
+                    </div>
+                    <div class="actions">
+                        <div class="qty-controls">
+                            <button class="btn btn-ghost btn-compact" type="button" disabled="@_busy"
+                                    @onclick="() => ChangeQtyAsync(item, item.Quantity - 1)">−</button>
+                            <span class="qty-value">@item.Quantity</span>
+                            <button class="btn btn-ghost btn-compact" type="button" disabled="@_busy"
+                                    @onclick="() => ChangeQtyAsync(item, item.Quantity + 1)">+</button>
+                        </div>
+                        <button class="btn btn-danger btn-compact" type="button" disabled="@_busy"
+                                @onclick="() => RemoveAsync(item.Id)">Remove</button>
+                    </div>
+                </article>
+            }
+        </div>
+
+        <div class="cart-summary">
+            <p class="total">Total <strong>$@_cart.Total.ToString("0.00")</strong></p>
+            <button class="btn btn-primary" type="button" disabled="@_busy" @onclick="CheckoutAsync">
+                @(_busy ? "Placing order…" : "Place order")
+            </button>
+        </div>
+    }
 </section>
+
 @code {
-    private CartDto? _cart; private string? _error; private string? _info; private bool _busy;
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
+    private CartDto? _cart;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
         if (!firstRender) return;
         var auth = await AuthState.GetAuthenticationStateAsync();
-        if (auth.User.Identity?.IsAuthenticated != true) { Nav.NavigateTo("/login"); return; }
-        await LoadAsync(); StateHasChanged();
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString("/cart")}");
+            return;
+        }
+        await LoadAsync();
+        StateHasChanged();
     }
-    private async Task LoadAsync() {
-        try { _cart = await Api.GetCartAsync(); _error = null; }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _cart = await Api.GetCartAsync();
+            CartBadge.SetCount(_cart.Items.Sum(x => x.Quantity));
+            _error = null;
+        }
+        catch (ApiClientException ex) when (ex.StatusCode == 401)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString("/cart")}");
+        }
         catch (Exception ex) { _error = ex.Message; }
     }
-    private async Task ChangeQtyAsync(CartItemDto item, int qty) {
-        try {
-            if (qty <= 0) await Api.RemoveCartItemAsync(item.Id); else await Api.UpdateCartItemAsync(item.Id, qty);
+
+    private async Task ChangeQtyAsync(CartItemDto item, int qty)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (qty <= 0) await Api.RemoveCartItemAsync(item.Id);
+            else await Api.UpdateCartItemAsync(item.Id, qty);
             await LoadAsync();
-        } catch (Exception ex) { _error = ex.Message; }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
     }
-    private async Task RemoveAsync(Guid id) { try { await Api.RemoveCartItemAsync(id); await LoadAsync(); } catch (Exception ex) { _error = ex.Message; } }
-    private async Task CheckoutAsync() {
-        _busy = true; _error = null;
-        try { var order = await Api.CheckoutAsync(); _info = $"Order placed: {order.Id}"; await LoadAsync(); }
+
+    private async Task RemoveAsync(Guid id)
+    {
+        _busy = true;
+        try
+        {
+            await Api.RemoveCartItemAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CheckoutAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var order = await Api.CheckoutAsync();
+            CartBadge.Clear();
+            Nav.NavigateTo($"/orders?placed={order.Id}");
+        }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
     }

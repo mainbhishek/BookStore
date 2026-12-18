@@ -1,35 +1,84 @@
 @page "/books/{Id:guid}"
 @rendermode InteractiveServer
 @inject BookStoreApiClient Api
+@inject CartBadgeState CartBadge
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
 
 <PageTitle>Book details · BookStore</PageTitle>
-<section class="notes-shell">
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
-@if (_book is null) { <p class="muted">Loading...</p> }
-else {
-<div class="editor-card">
-<p class="eyebrow">@(_book.Isbn)</p>
-<h1>@_book.Title</h1>
-<p class="muted">@_book.Author</p>
-<p>@_book.Description</p>
-<p><strong>$@_book.Price.ToString("0.00")</strong> · @_book.Stock in stock</p>
-<div class="actions">
-<button class="btn btn-primary" type="button" disabled="@(_book.Stock <= 0)" @onclick="AddAsync">Add to cart</button>
-<a class="btn btn-ghost" href="/catalog">Back</a>
-</div>
-@if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
-</div>
-}
+<section class="shop-shell">
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+
+    @if (_book is null && string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (_book is not null)
+    {
+        <div class="detail-card">
+            <p class="eyebrow">ISBN @_book.Isbn</p>
+            <h1>@_book.Title</h1>
+            <p class="author">@_book.Author</p>
+            <p>@_book.Description</p>
+            <div class="book-meta" style="margin-top:1rem;">
+                <span class="price-tag">$@_book.Price.ToString("0.00")</span>
+                <span class="@StockClass(_book.Stock)">@StockLabel(_book.Stock)</span>
+            </div>
+            <div class="actions">
+                <button class="btn btn-primary" type="button" disabled="@(_book.Stock <= 0 || _busy)" @onclick="AddAsync">
+                    @(_busy ? "Adding…" : "Add to cart")
+                </button>
+                <a class="btn btn-ghost" href="/catalog">Back to catalog</a>
+                <a class="btn btn-ghost" href="/cart">View cart</a>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
+        </div>
+    }
 </section>
+
 @code {
     [Parameter] public Guid Id { get; set; }
-    private BookDto? _book; private string? _error; private string? _info;
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
+    private BookDto? _book;
+    private string? _error;
+    private string? _info;
+    private bool _busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
         if (!firstRender) return;
-        try { _book = await Api.GetBookAsync(Id); } catch (Exception ex) { _error = ex.Message; }
+        try { _book = await Api.GetBookAsync(Id); }
+        catch (Exception ex) { _error = ex.Message; }
         StateHasChanged();
     }
-    private async Task AddAsync() {
-        try { await Api.AddToCartAsync(Id); _info = "Added to cart."; } catch (Exception ex) { _error = ex.Message; }
+
+    private async Task AddAsync()
+    {
+        if (_book is null) return;
+        _info = null;
+        _error = null;
+
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var cart = await Api.AddToCartAsync(Id);
+            CartBadge.SetCount(cart.Items.Sum(x => x.Quantity));
+            _info = "Added to cart.";
+        }
+        catch (ApiClientException ex) when (ex.StatusCode == 401)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
     }
+
+    private static string StockLabel(int stock) => stock <= 0 ? "Out of stock" : stock <= 5 ? $"Only {stock} left" : $"In stock · {stock}";
+    private static string StockClass(int stock) => stock <= 0 ? "stock-pill out" : stock <= 5 ? "stock-pill low" : "stock-pill";
 }

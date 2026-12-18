@@ -5,31 +5,85 @@
 @inject NavigationManager Nav
 
 <PageTitle>Orders · BookStore</PageTitle>
-<section class="notes-shell">
-<header class="notes-header"><div><p class="eyebrow">History</p><h1>My orders</h1></div></header>
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
-@if (_orders is null) { <p class="muted">Loading...</p> }
-else if (_orders.Count == 0) { <div class="empty"><h2>No orders yet</h2></div> }
-else {
-<div class="notes-grid">
-@foreach (var order in _orders) {
-<article class="note-card">
-<h3>Order @order.Id.ToString()[..8]</h3>
-<p>Status: @order.Status · Total $@order.TotalAmount.ToString("0.00")</p>
-<p class="muted">@order.CreatedAtUtc.ToLocalTime().ToString("g")</p>
-<ul>@foreach (var i in order.Items) { <li>@i.Title × @i.Quantity</li> }</ul>
-</article>
-}
-</div>
-}
+<section class="shop-shell">
+    <header class="shop-header">
+        <div>
+            <p class="eyebrow">Account</p>
+            <h1>My orders</h1>
+            <p class="muted">Only your orders are shown — scoped to your signed-in account.</p>
+        </div>
+        <a class="btn btn-ghost" href="/catalog">Shop again</a>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_placed))
+    {
+        <div class="info">Order placed successfully. Confirmation: @_placed</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+
+    @if (_orders is null)
+    {
+        <p class="muted">Loading orders…</p>
+    }
+    else if (_orders.Count == 0)
+    {
+        <div class="empty">
+            <h2>No orders yet</h2>
+            <p class="muted">When you check out, your receipts will appear here.</p>
+            <div class="actions"><a class="btn btn-primary" href="/catalog">Browse catalog</a></div>
+        </div>
+    }
+    else
+    {
+        <div class="books-grid">
+            @foreach (var order in _orders)
+            {
+                <article class="order-card">
+                    <h3>Order @order.Id.ToString("N")[..8].ToUpperInvariant()</h3>
+                    <div class="book-meta">
+                        <span class="status-chip">@order.Status</span>
+                        <span class="price-tag">$@order.TotalAmount.ToString("0.00")</span>
+                    </div>
+                    <p class="muted">@order.CreatedAtUtc.ToLocalTime().ToString("g")</p>
+                    <ul>
+                        @foreach (var item in order.Items)
+                        {
+                            <li>@item.Title × @item.Quantity · $@item.UnitPrice.ToString("0.00")</li>
+                        }
+                    </ul>
+                </article>
+            }
+        </div>
+    }
 </section>
+
 @code {
-    private List<OrderDto>? _orders; private string? _error;
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
+    private List<OrderDto>? _orders;
+    private string? _error;
+    private string? _placed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
         if (!firstRender) return;
+
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("placed", out var placed))
+            _placed = placed.ToString();
+
         var auth = await AuthState.GetAuthenticationStateAsync();
-        if (auth.User.Identity?.IsAuthenticated != true) { Nav.NavigateTo("/login"); return; }
-        try { _orders = (await Api.GetOrdersAsync()).ToList(); } catch (Exception ex) { _error = ex.Message; }
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString("/orders")}");
+            return;
+        }
+
+        try { _orders = (await Api.GetOrdersAsync()).ToList(); }
+        catch (ApiClientException ex) when (ex.StatusCode == 401)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString("/orders")}");
+        }
+        catch (Exception ex) { _error = ex.Message; }
+
         StateHasChanged();
     }
 }

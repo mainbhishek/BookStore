@@ -1,46 +1,129 @@
 @page "/catalog"
 @rendermode InteractiveServer
 @inject BookStoreApiClient Api
+@inject CartBadgeState CartBadge
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
 
 <PageTitle>Catalog · BookStore</PageTitle>
-<section class="notes-shell">
-<header class="notes-header">
-<div><p class="eyebrow">Shop</p><h1>Book catalog</h1><p class="muted">Browse titles and add them to your cart.</p></div>
-<div class="search-row"><input class="input" placeholder="Search title or author" @bind="_search" @bind:event="oninput" /><button class="btn btn-secondary" type="button" @onclick="LoadAsync">Search</button></div>
-</header>
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
-@if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
-@if (_loading) { <p class="muted">Loading...</p> }
-else {
-<div class="notes-grid">
-@foreach (var book in _books) {
-<article class="note-card">
-<h3>@book.Title</h3>
-<p class="meta-line">@book.Author · $@book.Price.ToString("0.00") · Stock @book.Stock</p>
-<p>@book.Description</p>
-<div class="actions">
-<a class="btn btn-ghost" href="@($"/books/{book.Id}")">Details</a>
-<button class="btn btn-primary" type="button" disabled="@(book.Stock <= 0)" @onclick="() => AddAsync(book.Id)">Add to cart</button>
-</div>
-</article>
-}
-</div>
-}
+<section class="shop-shell">
+    <header class="shop-header">
+        <div>
+            <p class="eyebrow">Shop</p>
+            <h1>Book catalog</h1>
+            <p class="muted">Browse titles and add them to your cart.</p>
+        </div>
+        <div class="search-row">
+            <input class="input" placeholder="Search title or author" @bind="_search" @bind:event="oninput"
+                   @onkeydown="OnSearchKeyAsync" />
+            <button class="btn btn-secondary" type="button" @onclick="LoadAsync">Search</button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+    @if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
+
+    @if (_loading)
+    {
+        <p class="muted">Loading catalog…</p>
+    }
+    else if (_books.Count == 0)
+    {
+        <div class="empty">
+            <h2>No books found</h2>
+            <p class="muted">Try a different search, or clear the filter.</p>
+        </div>
+    }
+    else
+    {
+        <div class="books-grid">
+            @foreach (var book in _books)
+            {
+                <article class="book-card">
+                    <h3>@book.Title</h3>
+                    <p class="author">@book.Author</p>
+                    <div class="book-meta">
+                        <span class="price-tag">$@book.Price.ToString("0.00")</span>
+                        <span class="@StockClass(book.Stock)">@StockLabel(book.Stock)</span>
+                    </div>
+                    <p class="blurb">@book.Description</p>
+                    <div class="actions">
+                        <a class="btn btn-ghost" href="@($"/books/{book.Id}")">Details</a>
+                        <button class="btn btn-primary" type="button" disabled="@(book.Stock <= 0 || _busyId == book.Id)"
+                                @onclick="() => AddAsync(book)">
+                            @(_busyId == book.Id ? "Adding…" : "Add to cart")
+                        </button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
 </section>
+
 @code {
     private readonly List<BookDto> _books = [];
-    private string? _search; private string? _error; private string? _info; private bool _loading = true;
-    protected override async Task OnAfterRenderAsync(bool firstRender) { if (!firstRender) return; await LoadAsync(); StateHasChanged(); }
-    private async Task LoadAsync() {
-        _loading = true; _error = null;
-        try { _books.Clear(); _books.AddRange(await Api.GetBooksAsync(_search)); }
-        catch (Exception ex) when (ex is ApiClientException or HttpRequestException) { _error = ex is ApiClientException a ? a.Message : "Unable to reach API."; }
+    private string? _search;
+    private string? _error;
+    private string? _info;
+    private bool _loading = true;
+    private Guid? _busyId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task OnSearchKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _books.Clear();
+            _books.AddRange(await Api.GetBooksAsync(_search));
+        }
+        catch (Exception ex) when (ex is ApiClientException or HttpRequestException)
+        {
+            _error = ex is ApiClientException a ? a.Message : "Unable to reach the API. Start BookStore.Api on http://localhost:5300.";
+        }
         finally { _loading = false; }
     }
-    private async Task AddAsync(Guid bookId) {
-        _info = null; _error = null;
-        try { await Api.AddToCartAsync(bookId); _info = "Added to cart."; }
+
+    private async Task AddAsync(BookDto book)
+    {
+        _info = null;
+        _error = null;
+
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            return;
+        }
+
+        _busyId = book.Id;
+        try
+        {
+            var cart = await Api.AddToCartAsync(book.Id);
+            CartBadge.SetCount(cart.Items.Sum(x => x.Quantity));
+            _info = $"“{book.Title}” added to cart.";
+        }
+        catch (ApiClientException ex) when (ex.StatusCode == 401)
+        {
+            Nav.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+        }
         catch (ApiClientException ex) { _error = ex.Message; }
-        catch (HttpRequestException) { _error = "Sign in required, or API is offline."; }
+        catch (HttpRequestException) { _error = "Unable to reach the API."; }
+        finally { _busyId = null; }
     }
+
+    private static string StockLabel(int stock) => stock <= 0 ? "Out of stock" : stock <= 5 ? $"Only {stock} left" : $"In stock · {stock}";
+    private static string StockClass(int stock) => stock <= 0 ? "stock-pill out" : stock <= 5 ? "stock-pill low" : "stock-pill";
 }
