@@ -1,0 +1,53 @@
+@page "/admin/books"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject BookStoreApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Admin books · BookStore</PageTitle>
+<section class="notes-shell">
+<header class="notes-header"><div><p class="eyebrow">Admin</p><h1>Manage catalog</h1></div>
+<button class="btn btn-secondary" type="button" @onclick="StartCreate">New book</button></header>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+@if (_showEditor) {
+<div class="editor-card">
+<h2>@(_editingId is null ? "Create book" : "Edit book")</h2>
+<EditForm Model="_form" OnValidSubmit="SaveAsync"><DataAnnotationsValidator />
+<div class="field"><label>Title</label><InputText @bind-Value="_form.Title" class="input" /></div>
+<div class="field"><label>Author</label><InputText @bind-Value="_form.Author" class="input" /></div>
+<div class="field"><label>ISBN</label><InputText @bind-Value="_form.Isbn" class="input" /></div>
+<div class="field"><label>Price</label><InputNumber @bind-Value="_form.Price" class="input" /></div>
+<div class="field"><label>Stock</label><InputNumber @bind-Value="_form.Stock" class="input" /></div>
+<div class="field"><label>Description</label><InputTextArea @bind-Value="_form.Description" class="textarea" /></div>
+<div class="actions"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-ghost" type="button" @onclick="() => _showEditor = false">Cancel</button></div>
+</EditForm></div>
+}
+<div class="notes-grid">
+@foreach (var book in _books) {
+<article class="note-card"><h3>@book.Title</h3><p class="muted">@book.Author · $@book.Price.ToString("0.00") · Stock @book.Stock</p>
+<div class="actions"><button class="btn btn-ghost" type="button" @onclick="() => StartEdit(book)">Edit</button>
+<button class="btn btn-danger" type="button" @onclick="() => DeleteAsync(book.Id)">Delete</button></div></article>
+}
+</div>
+</section>
+@code {
+    private readonly List<BookDto> _books = [];
+    private readonly BookFormModel _form = new();
+    private Guid? _editingId; private bool _showEditor; private string? _error;
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) return;
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true || !auth.User.IsInRole("Admin")) { Nav.NavigateTo("/login"); return; }
+        await LoadAsync(); StateHasChanged();
+    }
+    private async Task LoadAsync() { try { _books.Clear(); _books.AddRange(await Api.GetBooksAsync()); _error=null; } catch (Exception ex) { _error = ex.Message; } }
+    private void StartCreate() { _editingId=null; _form.Title=_form.Author=_form.Description=_form.Isbn=""; _form.Price=9.99m; _form.Stock=10; _showEditor=true; }
+    private void StartEdit(BookDto b) { _editingId=b.Id; _form.Title=b.Title; _form.Author=b.Author; _form.Description=b.Description; _form.Isbn=b.Isbn; _form.Price=b.Price; _form.Stock=b.Stock; _showEditor=true; }
+    private async Task SaveAsync() {
+        try {
+            if (_editingId is null) await Api.CreateBookAsync(_form); else await Api.UpdateBookAsync(_editingId.Value, _form);
+            _showEditor=false; await LoadAsync();
+        } catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task DeleteAsync(Guid id) { try { await Api.DeleteBookAsync(id); await LoadAsync(); } catch (Exception ex) { _error = ex.Message; } }
+}

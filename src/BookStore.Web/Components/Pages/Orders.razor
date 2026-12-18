@@ -1,0 +1,35 @@
+@page "/orders"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject BookStoreApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Orders · BookStore</PageTitle>
+<section class="notes-shell">
+<header class="notes-header"><div><p class="eyebrow">History</p><h1>My orders</h1></div></header>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+@if (_orders is null) { <p class="muted">Loading...</p> }
+else if (_orders.Count == 0) { <div class="empty"><h2>No orders yet</h2></div> }
+else {
+<div class="notes-grid">
+@foreach (var order in _orders) {
+<article class="note-card">
+<h3>Order @order.Id.ToString()[..8]</h3>
+<p>Status: @order.Status · Total $@order.TotalAmount.ToString("0.00")</p>
+<p class="muted">@order.CreatedAtUtc.ToLocalTime().ToString("g")</p>
+<ul>@foreach (var i in order.Items) { <li>@i.Title × @i.Quantity</li> }</ul>
+</article>
+}
+</div>
+}
+</section>
+@code {
+    private List<OrderDto>? _orders; private string? _error;
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) return;
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true) { Nav.NavigateTo("/login"); return; }
+        try { _orders = (await Api.GetOrdersAsync()).ToList(); } catch (Exception ex) { _error = ex.Message; }
+        StateHasChanged();
+    }
+}

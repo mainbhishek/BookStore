@@ -1,0 +1,35 @@
+@page "/login"
+@rendermode InteractiveServer
+@inject BookStoreApiClient Api
+@inject JwtAuthStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Sign in · BookStore</PageTitle>
+<section class="auth-shell"><div class="auth-card">
+<p class="eyebrow">BookStore</p><h1>Sign in</h1>
+<p class="muted">Customers shop. Admins manage the catalog.</p>
+<EditForm Model="_model" OnValidSubmit="HandleAsync"><DataAnnotationsValidator />
+<div class="field"><label>Email</label><InputText @bind-Value="_model.Email" class="input" /><ValidationMessage For="() => _model.Email" /></div>
+<div class="field"><label>Password</label><InputText @bind-Value="_model.Password" type="password" class="input" /><ValidationMessage For="() => _model.Password" /></div>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+<button class="btn btn-primary" type="submit" disabled="@_busy">@(_busy ? "Signing in..." : "Sign in")</button>
+</EditForm>
+<p class="footer-link">New here? <a href="/register">Create an account</a></p>
+</div></section>
+@code {
+    private readonly LoginFormModel _model = new();
+    private string? _error; private bool _busy;
+    private async Task HandleAsync()
+    {
+        _busy = true; _error = null;
+        try {
+            var result = await Api.LoginAsync(_model);
+            await AuthState.SignInAsync(result.AccessToken, new UserProfile { UserId = result.UserId, Email = result.Email, DisplayName = result.DisplayName, Role = result.Role });
+            Nav.NavigateTo("/catalog");
+        }
+        catch (ApiClientException ex) { _error = ex.Message; }
+        catch (HttpRequestException) { _error = "Unable to reach the API. Start BookStore.Api on http://localhost:5300."; }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

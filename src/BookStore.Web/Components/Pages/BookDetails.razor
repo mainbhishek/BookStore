@@ -1,0 +1,35 @@
+@page "/books/{Id:guid}"
+@rendermode InteractiveServer
+@inject BookStoreApiClient Api
+
+<PageTitle>Book details · BookStore</PageTitle>
+<section class="notes-shell">
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+@if (_book is null) { <p class="muted">Loading...</p> }
+else {
+<div class="editor-card">
+<p class="eyebrow">@(_book.Isbn)</p>
+<h1>@_book.Title</h1>
+<p class="muted">@_book.Author</p>
+<p>@_book.Description</p>
+<p><strong>$@_book.Price.ToString("0.00")</strong> · @_book.Stock in stock</p>
+<div class="actions">
+<button class="btn btn-primary" type="button" disabled="@(_book.Stock <= 0)" @onclick="AddAsync">Add to cart</button>
+<a class="btn btn-ghost" href="/catalog">Back</a>
+</div>
+@if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
+</div>
+}
+</section>
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private BookDto? _book; private string? _error; private string? _info;
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) return;
+        try { _book = await Api.GetBookAsync(Id); } catch (Exception ex) { _error = ex.Message; }
+        StateHasChanged();
+    }
+    private async Task AddAsync() {
+        try { await Api.AddToCartAsync(Id); _info = "Added to cart."; } catch (Exception ex) { _error = ex.Message; }
+    }
+}

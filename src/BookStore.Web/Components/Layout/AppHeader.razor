@@ -1,0 +1,34 @@
+@rendermode InteractiveServer
+@inject JwtAuthStateProvider AuthState
+@inject NavigationManager Nav
+
+<header class="topbar">
+    <a class="logo" href="/">BookStore</a>
+    <nav>
+        <a href="/catalog">Catalog</a>
+        <AuthorizeView>
+            <Authorized>
+                <a href="/cart">Cart</a>
+                <a href="/orders">Orders</a>
+                @if (context.User.IsInRole("Admin"))
+                {
+                    <a href="/admin/books">Admin</a>
+                }
+                <span class="user-chip">@context.User.Identity?.Name</span>
+                <button class="btn btn-ghost" type="button" @onclick="SignOutAsync">Sign out</button>
+            </Authorized>
+            <NotAuthorized>
+                <a href="/login">Sign in</a>
+                <a class="btn btn-primary btn-compact" href="/register">Register</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</header>
+
+@code {
+    private async Task SignOutAsync()
+    {
+        await AuthState.SignOutAsync();
+        Nav.NavigateTo("/");
+    }
+}

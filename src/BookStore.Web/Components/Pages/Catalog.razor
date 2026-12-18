@@ -1,0 +1,46 @@
+@page "/catalog"
+@rendermode InteractiveServer
+@inject BookStoreApiClient Api
+
+<PageTitle>Catalog · BookStore</PageTitle>
+<section class="notes-shell">
+<header class="notes-header">
+<div><p class="eyebrow">Shop</p><h1>Book catalog</h1><p class="muted">Browse titles and add them to your cart.</p></div>
+<div class="search-row"><input class="input" placeholder="Search title or author" @bind="_search" @bind:event="oninput" /><button class="btn btn-secondary" type="button" @onclick="LoadAsync">Search</button></div>
+</header>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+@if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
+@if (_loading) { <p class="muted">Loading...</p> }
+else {
+<div class="notes-grid">
+@foreach (var book in _books) {
+<article class="note-card">
+<h3>@book.Title</h3>
+<p class="meta-line">@book.Author · $@book.Price.ToString("0.00") · Stock @book.Stock</p>
+<p>@book.Description</p>
+<div class="actions">
+<a class="btn btn-ghost" href="@($"/books/{book.Id}")">Details</a>
+<button class="btn btn-primary" type="button" disabled="@(book.Stock <= 0)" @onclick="() => AddAsync(book.Id)">Add to cart</button>
+</div>
+</article>
+}
+</div>
+}
+</section>
+@code {
+    private readonly List<BookDto> _books = [];
+    private string? _search; private string? _error; private string? _info; private bool _loading = true;
+    protected override async Task OnAfterRenderAsync(bool firstRender) { if (!firstRender) return; await LoadAsync(); StateHasChanged(); }
+    private async Task LoadAsync() {
+        _loading = true; _error = null;
+        try { _books.Clear(); _books.AddRange(await Api.GetBooksAsync(_search)); }
+        catch (Exception ex) when (ex is ApiClientException or HttpRequestException) { _error = ex is ApiClientException a ? a.Message : "Unable to reach API."; }
+        finally { _loading = false; }
+    }
+    private async Task AddAsync(Guid bookId) {
+        _info = null; _error = null;
+        try { await Api.AddToCartAsync(bookId); _info = "Added to cart."; }
+        catch (ApiClientException ex) { _error = ex.Message; }
+        catch (HttpRequestException) { _error = "Sign in required, or API is offline."; }
+    }
+}

@@ -1,0 +1,58 @@
+@page "/cart"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject BookStoreApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Cart · BookStore</PageTitle>
+<section class="notes-shell">
+<header class="notes-header"><div><p class="eyebrow">Checkout path</p><h1>Your cart</h1></div>
+<button class="btn btn-primary" type="button" disabled="@(_cart?.Items.Count is not > 0 || _busy)" @onclick="CheckoutAsync">Place order</button></header>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert">@_error</div> }
+@if (!string.IsNullOrWhiteSpace(_info)) { <div class="info">@_info</div> }
+@if (_cart is null) { <p class="muted">Loading...</p> }
+else if (_cart.Items.Count == 0) { <div class="empty"><h2>Cart is empty</h2><p><a href="/catalog">Browse catalog</a></p></div> }
+else {
+<div class="notes-grid">
+@foreach (var item in _cart.Items) {
+<article class="note-card">
+<h3>@item.Title</h3>
+<p class="muted">@item.Author</p>
+<p>$@item.UnitPrice.ToString("0.00") × @item.Quantity = $@item.LineTotal.ToString("0.00")</p>
+<div class="actions">
+<button class="btn btn-ghost" type="button" @onclick="() => ChangeQtyAsync(item, item.Quantity - 1)">-</button>
+<button class="btn btn-ghost" type="button" @onclick="() => ChangeQtyAsync(item, item.Quantity + 1)">+</button>
+<button class="btn btn-danger" type="button" @onclick="() => RemoveAsync(item.Id)">Remove</button>
+</div>
+</article>
+}
+</div>
+<p class="total">Total: <strong>$@_cart.Total.ToString("0.00")</strong></p>
+}
+</section>
+@code {
+    private CartDto? _cart; private string? _error; private string? _info; private bool _busy;
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) return;
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true) { Nav.NavigateTo("/login"); return; }
+        await LoadAsync(); StateHasChanged();
+    }
+    private async Task LoadAsync() {
+        try { _cart = await Api.GetCartAsync(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task ChangeQtyAsync(CartItemDto item, int qty) {
+        try {
+            if (qty <= 0) await Api.RemoveCartItemAsync(item.Id); else await Api.UpdateCartItemAsync(item.Id, qty);
+            await LoadAsync();
+        } catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task RemoveAsync(Guid id) { try { await Api.RemoveCartItemAsync(id); await LoadAsync(); } catch (Exception ex) { _error = ex.Message; } }
+    private async Task CheckoutAsync() {
+        _busy = true; _error = null;
+        try { var order = await Api.CheckoutAsync(); _info = $"Order placed: {order.Id}"; await LoadAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}
